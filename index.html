@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HFT Micro Edge Bot v2 — ROC Simulator</title>
+<link rel="stylesheet" href="index.css">
+</head>
+<body>
+<div class="container">
+
+<h1>HFT Micro Edge Bot <span style="font-size:13px;font-weight:400;color:var(--text-secondary);margin-left:6px">v2 — ROC Simulator</span></h1>
+<p class="sub">4-strategy high-frequency simulator. Adjust the four configurable levers below to see how each one impacts your total Return on Capital (ROC). Every parameter has a documented effect — nothing is a black box.</p>
+
+<!-- ═══════════════════════ PARAMETER PANEL ═══════════════════════ -->
+<div class="param-panel">
+
+  <!-- LEVER 1: STRATEGY MIX -->
+  <div class="param-card pc-mix">
+    <div class="param-header">
+      <div>
+        <div class="param-title">Lever 1 — Strategy mix</div>
+      </div>
+      <span class="param-badge" style="background:var(--purple-l);color:var(--purple-d)">EDGE QUALITY</span>
+    </div>
+    <p class="param-desc">Controls which of the 4 sub-strategies are active simultaneously. Running all four diversifies the edge source — mean reversion, momentum, stat arb, and Fibonacci micro — reducing variance and smoothing the daily P&L. Isolating a single strategy concentrates risk but can be useful for testing a specific edge.</p>
+    <div class="param-control">
+      <select id="stratMix" style="flex:1">
+        <option value="all">All 4 strategies (recommended)</option>
+        <option value="rev">Mean reversion only</option>
+        <option value="mom">Momentum VI only</option>
+        <option value="arb">Stat arb only</option>
+        <option value="fib">Fib micro only</option>
+      </select>
+    </div>
+    <div class="impact-row">
+      <span class="impact-tag it-high">ROC impact: High</span>
+      <span class="impact-tag it-high">Diversification driver</span>
+      <span class="impact-tag it-med">Affects win rate</span>
+    </div>
+  </div>
+
+  <!-- LEVER 2: TRADE FREQUENCY -->
+  <div class="param-card pc-freq">
+    <div class="param-header">
+      <div>
+        <div class="param-title">Lever 2 — Trade frequency</div>
+      </div>
+      <span class="param-badge" style="background:var(--blue-l);color:var(--blue-d)">VOLUME MULTIPLIER</span>
+    </div>
+    <p class="param-desc">The single most powerful ROC lever. Daily P&L = EV per trade × number of trades. Doubling trade frequency doubles gross P&L linearly, assuming the edge holds. In practice, edge degrades above ~2M trades/day as the strategy exhausts available liquidity. Scale from 100K (retail-tier) to 10M (tier-1 HFT).</p>
+    <div class="param-control">
+      <input type="range" min="1" max="5" value="3" step="1" id="tpdSlider">
+      <span class="param-val" id="tpdVal">1,000,000/day</span>
+    </div>
+    <div class="impact-row">
+      <span class="impact-tag it-high">ROC impact: Very High</span>
+      <span class="impact-tag it-high">Linear P&L multiplier</span>
+      <span class="impact-tag it-neg">Edge decay above 2M</span>
+    </div>
+  </div>
+
+  <!-- LEVER 3: EXECUTION LATENCY -->
+  <div class="param-card pc-lat">
+    <div class="param-header">
+      <div>
+        <div class="param-title">Lever 3 — Execution latency</div>
+      </div>
+      <span class="param-badge" style="background:var(--amber-l);color:var(--amber-d)">SPEED TAX</span>
+    </div>
+    <p class="param-desc">Latency erodes edge in two ways: (1) slower fills mean worse average entry prices — every 10ms of extra latency costs approximately 0.0003% per trade on liquid instruments; (2) higher latency reduces max achievable trade frequency as the order queue backs up. 10ms = co-location server. 250ms = retail broker API. The difference is ~$18K/day at 1M trades.</p>
+    <div class="param-control">
+      <input type="range" min="1" max="5" value="2" step="1" id="latSlider">
+      <span class="param-val" id="latVal">50ms</span>
+    </div>
+    <div class="impact-row">
+      <span class="impact-tag it-med">ROC impact: Medium</span>
+      <span class="impact-tag it-neg">Edge erosion per ms</span>
+      <span class="impact-tag it-neg">Caps max frequency</span>
+    </div>
+  </div>
+
+  <!-- LEVER 4: CAPITAL -->
+  <div class="param-card pc-cap">
+    <div class="param-header">
+      <div>
+        <div class="param-title">Lever 4 — Capital deployment</div>
+      </div>
+      <span class="param-badge" style="background:var(--green-l);color:var(--green-d)">POSITION SIZING</span>
+    </div>
+    <p class="param-desc">Larger capital allows larger position sizes per trade, scaling absolute P&L while the ROC percentage remains roughly constant (since both numerator and denominator scale together). However, above ~$50M deployed capital, market impact becomes material — large orders move the price against you, compressing the edge from both sides of the spread.</p>
+    <div class="param-control">
+      <input type="range" min="1" max="10" value="2" step="1" id="capSlider">
+      <span class="param-val" id="capVal">$1M</span>
+    </div>
+    <div class="impact-row">
+      <span class="impact-tag it-high">ROC impact: High (absolute $)</span>
+      <span class="impact-tag it-low">ROC% roughly stable</span>
+      <span class="impact-tag it-neg">Market impact above $50M</span>
+    </div>
+  </div>
+
+</div>
+
+<!-- ═══════════════════════ ROC IMPACT MATRIX ═══════════════════════ -->
+<div class="card">
+  <div class="ct">Live ROC impact matrix — how each lever affects your return on capital</div>
+  <div class="matrix-row matrix-head">
+    <span>Lever</span><span>Impact on daily P&L</span><span>Daily P&L</span><span>Annual P&L</span><span>ROC %</span>
+  </div>
+  <div id="rocMatrix"></div>
+</div>
+
+<!-- ═══════════════════════ STATUS + LIVE METRICS ═══════════════════════ -->
+<div class="status-bar">
+  <div class="dot dot-off" id="statusDot"></div>
+  <span id="statusText" style="font-weight:500">Bot ready — configure levers then press Start</span>
+  <span style="color:var(--text-tertiary);margin-left:auto" id="sessionTime">0s</span>
+  <span style="color:var(--text-tertiary);margin-left:10px;font-size:11px" id="speedNote"></span>
+</div>
+
+<div class="g5" id="liveMetrics">
+  <div class="met"><div class="ml">Cumulative P&L</div><div class="mv">$0.00</div></div>
+  <div class="met"><div class="ml">Trades executed</div><div class="mv">0</div></div>
+  <div class="met"><div class="ml">Win rate</div><div class="mv">—</div></div>
+  <div class="met"><div class="ml">Avg EV / trade</div><div class="mv">—</div></div>
+  <div class="met met-highlight"><div class="ml">ROC (live)</div><div class="mv ppos">—</div></div>
+</div>
+
+<!-- ═══════════════════════ TABS ═══════════════════════ -->
+<div class="tab-bar">
+  <div class="tab active" id="tab-live">Live feed</div>
+  <div class="tab" id="tab-equity">P&L curve</div>
+  <div class="tab" id="tab-projection">Projection</div>
+  <div class="tab" id="tab-sensitivity">Sensitivity</div>
+  <div class="tab" id="tab-engine">Engine</div>
+</div>
+
+<!-- LIVE FEED -->
+<div id="t-live" class="tc active">
+  <div class="btn-row">
+    <button class="primary" id="btnStart">Start bot</button>
+    <button class="secondary" id="btnPause" disabled>Pause</button>
+    <button class="danger" id="btnReset">Reset</button>
+  </div>
+  <div class="g2">
+    <div class="card" style="padding:10px 14px">
+      <div class="ct" style="margin-bottom:6px">Active strategies</div>
+      <div id="stratStatus" style="display:flex;flex-direction:column;gap:6px"></div>
+    </div>
+    <div class="card" style="padding:10px 14px">
+      <div class="ct" style="margin-bottom:6px">Current configuration</div>
+      <div id="configSummary" style="display:flex;flex-direction:column;gap:4px"></div>
+    </div>
+  </div>
+  <div class="card" style="padding:10px 12px">
+    <div class="ct" style="margin-bottom:4px">Live trade feed</div>
+    <div class="tf-row thead" style="margin-bottom:3px"><span>Time</span><span>Symbol</span><span>Side</span><span>Strategy</span><span>Qty</span><span>P&L</span></div>
+    <div class="trade-feed" id="tradeFeed"><div style="padding:14px 6px;color:var(--text-tertiary);font-size:12px">Start the bot to see live fills...</div></div>
+  </div>
+</div>
+
+<!-- EQUITY -->
+<div id="t-equity" class="tc">
+  <div class="leg">
+    <span><span class="ld" style="background:#1D9E75"></span>Cumulative P&L</span>
+    <span><span class="ld" style="background:#534AB7"></span>Running avg EV/trade</span>
+  </div>
+  <div style="position:relative;width:100%;height:300px"><canvas id="eqC"></canvas></div>
+  <div class="g4" style="margin-top:12px" id="eqStats"></div>
+</div>
+
+<!-- PROJECTION -->
+<div id="t-projection" class="tc">
+  <div class="card">
+    <div class="ct">Annual compound projection — 252 trading days</div>
+    <div class="leg">
+      <span><span class="ld" style="background:#1D9E75"></span>Compounded</span>
+      <span><span class="ld" style="background:#534AB7" style="opacity:.6"></span>Simple (no reinvestment)</span>
+      <span><span class="ld" style="background:#D85A30"></span>Capital base</span>
+    </div>
+    <div style="position:relative;width:100%;height:280px"><canvas id="projC"></canvas></div>
+  </div>
+  <div class="g4" id="projMets"></div>
+  <div class="card" id="projMath"></div>
+</div>
+
+<!-- SENSITIVITY -->
+<div id="t-sensitivity" class="tc">
+  <div class="card">
+    <div class="ct">ROC sensitivity — how each lever scales annual return</div>
+    <div style="position:relative;width:100%;height:300px"><canvas id="sensC"></canvas></div>
+  </div>
+  <div class="card" id="sensTable"></div>
+</div>
+
+<!-- ENGINE -->
+<div id="t-engine" class="tc">
+  <div class="card" id="yieldCurveContainer">
+    <div class="ct">U.S. Treasury Yield Curve — Real-time macro benchmark</div>
+    <div id="yieldCurveContent" style="min-height: 100px; display: flex; align-items: center; justify-content: center;">
+      <div class="loader">Fetching Treasury data...</div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="ct">Strategy 1 — mean reversion (RSI micro) · Win rate ~58%</div>
+    <p style="font-size:13px;color:var(--text-secondary);line-height:1.8">Watches RSI(3) on 1-second bars across 50–200 instruments. Entry: RSI &lt; 20 AND price within 0.5% of 5-min VWAP. Exit: RSI crosses 50 or price recovers 0.004–0.015%. Stop: −0.008%. Mean reversion is most effective in low-volatility, high-liquidity sessions (10am–12pm EST).</p>
+  </div>
+  <div class="card">
+    <div class="ct">Strategy 2 — momentum scalping (Vortex Indicator micro) · Win rate ~55%</div>
+    <p style="font-size:13px;color:var(--text-secondary);line-height:1.8">3-bar Vortex Indicator on tick data. Entry: VI+ crosses above VI− AND bid-ask spread narrows below 20-period avg (liquidity compression signal). Exit: +0.003–0.01%. Stop: −0.005%. The VI micro edge degrades above 100ms latency — latency is critical for this strategy specifically.</p>
+  </div>
+  <div class="card">
+    <div class="ct">Strategy 3 — statistical arbitrage (pair spread) · Win rate ~62%</div>
+    <p style="font-size:13px;color:var(--text-secondary);line-height:1.8">Co-integration z-score across 20 pre-defined pairs (ETF/futures, ADR/underlying, correlated sectors). Entry: z-score ≥ ±2.0 standard deviations. Exit: z-score ≤ ±0.5. This is the most latency-tolerant strategy — it works at 250ms because the edge is structural (mathematical convergence), not speed-dependent.</p>
+  </div>
+  <div class="card">
+    <div class="ct">Strategy 4 — Fibonacci micro scalp · Win rate ~60%</div>
+    <p style="font-size:13px;color:var(--text-secondary);line-height:1.8">Applies the 61.8%/78.6% Fibonacci retracement framework on 5-minute intraday bars — same logic as the macro Fib strategy, compressed timeframe. Entry: price touches 61.8% retracement AND RSI &lt; 35. Exit: 23.6% level or end of session. This is the highest edge-per-trade strategy but lowest frequency.</p>
+  </div>
+  <div class="card">
+    <div class="ct">The Law of Large Numbers — why cents compound to millions</div>
+    <p style="font-size:13px;color:var(--text-secondary);line-height:1.8">
+      With any positive expected value per trade, the Law of Large Numbers guarantees that aggregate daily P&L converges toward the mathematical expectation as trade count increases. The formula is:<br><br>
+      <strong>Daily P&L = N × [(WR × Avg Win) − (LR × Avg Loss)]</strong><br><br>
+      Where N = trades/day, WR = win rate, LR = loss rate. At N = 1,000,000 and EV = $0.04:<br>
+      Daily P&L = 1,000,000 × $0.04 = <strong>$40,000/day → $10.08M/year</strong><br><br>
+      This is the model behind Virtu Financial (1 losing day in 1,238), Citadel Securities, and Jane Street. The edge per trade is tiny — the volume makes it a business.
+    </p>
+  </div>
+</div>
+
+<div class="warn">Educational simulation only. Real HFT requires exchange co-location, direct market access (DMA), proprietary tick data feeds, and regulatory registration. The mathematics are valid but real-world implementation involves significant infrastructure cost and regulatory complexity. Not financial advice.</div>
+</div>
+
+<script type="module" src="index.tsx"></script>
+</body>
+</html>

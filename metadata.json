@@ -1,0 +1,5 @@
+{
+  "name": "Copy of HFT Micro Edge Bot v2",
+  "description": "A 4-strategy high-frequency simulator. Adjust the four configurable levers to see how each one impacts your total Return on Capital (ROC).",
+  "requestFramePermissions": []
+}
